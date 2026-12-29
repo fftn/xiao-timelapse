@@ -1,0 +1,250 @@
+import FreeCAD as A, Part, MeshPart, os
+from pathlib import Path
+V=A.Vector
+P=Path(__file__).resolve().parent
+W=P/'Work'; W.mkdir(exist_ok=True)
+D=P/'Print'; D.mkdir(exist_ok=True)
+L=58.4; B=40.; rim=20.0; skin=1.6; t=1.6
+bx=L-16.; by=20.; drop=.90; bz=14.5-drop
+lx=bx+8.75; ly=by+.6386
+# All dimensions are mm. Keep the optical centre relative to the STEP board.
+hole=7.6
+engagement=.45
+arm=1.0
+stations=[12.,L-12.]
+doc=A.newDocument('AirS3_R19')
+def box(x,y,z,w,d,h,r=0,axis='z'):
+ s=Part.makeBox(w,d,h,V(x,y,z))
+ if r:
+  v={'x':V(1,0,0),'y':V(0,1,0),'z':V(0,0,1)}[axis]
+  s=s.makeFillet(r,[e for e in s.Edges if abs(e.tangentAt(0).dot(v))>.99])
+ return s
+def cyl(x,y,z,r,h):return Part.makeCylinder(r,h,V(x,y,z))
+def roll(s,z,r):
+ return s.makeFillet(r,[e for e in s.Edges if abs(e.BoundBox.ZMin-z)<1e-5 and abs(e.BoundBox.ZMax-z)<1e-5])
+def mesh(s,p):
+ m=MeshPart.meshFromShape(Shape=s,LinearDeflection=.035,AngularDeflection=.15,Relative=False)
+ m.write(str(p))
+ return m
+def obj(s,key,label,color):
+ o=doc.addObject('Part::Feature',key);o.Label=label;o.Shape=s
+ if A.GuiUp:
+  o.ViewObject.ShapeColor=color;o.ViewObject.DisplayMode='Flat Lines';o.ViewObject.LineWidth=1.
+ mesh(s,W/(key+'.stl'))
+ return o
+
+# Flat lower seat. Raised lateral beams double as locating walls.
+zdeck=12.32
+seat=bz-.25
+rail=16.65
+base=roll(box(0,0,0,L,B,rim,3.6),0,.7).cut(box(t,t,1.4,L-2*t,B-2*t,35,2.0))
+# Face down for printing. The R9 seam, locating feet and snaps remain at original heights.
+top=23.8
+roof=22.55
+lid=roll(box(0,0,rim,L,B,top-rim,3.6),top,.65).cut(box(1.6,1.6,19,L-3.2,B-3.2,roof-19,2))
+deck=box(29.55,1.91,zdeck,3.64,36.18,rail-zdeck,.55)
+for sign in (1,-1):
+ def Y(y,h):return y if sign==1 else B-y-h
+ def block(x,y,w,d,high,r=.36):
+  return box(x,Y(y,d),zdeck,w,d,high-zdeck,r)
+ deck=deck.fuse(block(30,6.35,26.39,4.56,rail))
+ deck=deck.fuse(block(52.05,1.91,4.34,8.5,rail,1.55))
+ deck=deck.fuse(block(29.55,1.91,6.25,7.9,rail,.55))
+ # two landing pads per side, leave space below soldered pins
+ for x,w in [(34.35,5.35),(48.6,3.0)]:
+  deck=deck.fuse(block(x,9.2,w,3.72,seat))
+ deck=deck.fuse(block(54.88,9.3,1.51,4.55,rail,.28))
+ deck=deck.fuse(block(32.26,12.4,1.24,2.05,16.6,.2))
+ # shoulder stops
+ base=base.fuse(box(28,Y(1.2,1.60),1.1,8.3,1.60,zdeck-1.1,.28))
+ base=base.fuse(box(27.72,Y(1.2,1.60),12,1.55,1.60,4.3,.26))
+ for x in [1.15,L-3.2]:
+  base=base.fuse(box(x,Y(3.5,10.4),1,2.05,10.4,zdeck-1,.4))
+ for x in (30.28,52.91):
+  lid=lid.fuse(box(x,Y(3.95,4.9),rail+.12,2.85,4.9,roof-rail+.1,.5))
+for y in [5.,30.]:
+ lid=lid.fuse(box(1.74,y,rim-2.55,1.55,5,5.36,.21))
+def beam(x,pts,width,back):
+ points=[V(x-width/2,B-y if back else y,z) for y,z in pts]
+ return Part.Face(Part.makePolygon(points+[points[0]])).extrude(V(width,0,0))
+for back in [False,True]:
+ for x in stations:
+  # latch pockets with outside access to depress the hook
+  base=base.cut(box(x-4.1,B-2.2 if back else -.6,12.15,8.2,2.8,2.45,.55,'y'))
+  y0=t+.19; tip=t-engagement
+  spring=beam(x,[(y0,22.81),(y0+arm+1.1,22.81),(y0+arm,19.05),(y0+arm,12.35),
+             (y0,12.35),(tip,13.18),(tip,14.36),(y0,14.62)],7.42,back)
+  lid=lid.fuse(spring)
+# Guides prevent cover shear
+for y in [1.76,36.89]:
+ lid=lid.fuse(box(17,y,17.55,22,1.35,5.25,.25))
+
+# Looking down on the lens, USB at top, photo right is negative Y.
+# Move the web toward the wall. Keep the R7 latch corridor free.
+deck=deck.fuse(box(33.9,2.07,zdeck,8.57,2.04,rail-zdeck,.36))
+deck=deck.fuse(box(40.3,2.1,zdeck,2.17,3.7,rail-zdeck,.35))
+deck=deck.fuse(box(40.32,4.18,zdeck,14.7,1.72,rail-zdeck,.36))
+deck=deck.fuse(box(34.1,2.27,zdeck,2.87,8.31,rail-zdeck,.4))
+# Preserve PCB seats at the ends, away from both resistor joints.
+deck=deck.fuse(box(53.35,9.44,zdeck,2.1,3.45,seat-zdeck,.26))
+def relief(z,h):
+ return box(36.94,5.92,z,16.42,8.1,h,.42).fuse(box(36.94,4.14,z,5.44,5,h,.45))
+deck=deck.cut(relief(11,8))
+# D1 x ~ 49.3, positive Y. Remove the old seat and undercut the side rail.
+deck=deck.cut(box(45.85,25.6,11,8.05,6.6,8,.5))
+# Shift bearing surface away from the solder pad
+deck=deck.fuse(box(41.5,27.12,zdeck,2.9,3.6,seat-zdeck,.3))
+# Clear tips of the USB-end fingers for flex; retain its bearing pad.
+for side in [0,1]:
+ def Y(y,h):return B-y-h if side else y
+ deck=deck.cut(box(54.49,Y(8.3,6.6),11,3,6.6,8))
+ deck=deck.fuse(box(54.94,Y(7.1,6.8),zdeck,1.11,6.8,4.13,.21))
+ # Rear end lips are fixed, front fingers have a ramp on top.
+ def tab(pts,y,d):
+  vs=[V(x,Y(y,d),z-drop) for x,z in pts]
+  return Part.Face(Part.makePolygon(vs+[vs[0]])).extrude(V(0,d,0))
+ deck=deck.fuse(tab([(32.75,15.74),(34.42,15.74),(34.42,16.31),(33.85,16.81),(32.75,16.81)],11.89,1.39))
+ deck=deck.fuse(tab([(55.65,15.74),(54.32,15.74),(54.32,16.10),(55.02,16.88),(55.65,16.88)],11.9,1.14))
+# Short side-threaded rings. 45 degree lower tangents support the outer arcs.
+cx,cz,R,ri,w=62.35,12.5,5.2,3.0,3.6
+for yc in (5.8,34.2):
+ y=yc-w/2
+ def point(x,z):return V(x,y,z)
+ k=R/(2**.5)
+ p=point(cx+k,cz-k);q=point(cx,cz+R)
+ a=point(57.3,cz-2*k+57.3-cx);b=point(57.3,cz+R)
+ outline=Part.Wire([Part.makeLine(a,p),Part.Arc(p,point(cx+R,cz),q).toShape(),Part.makeLine(q,b),Part.makeLine(b,a)])
+ ear=Part.Face(outline).extrude(V(0,w,0))
+ ear=ear.cut(Part.makeCylinder(ri,w+2,V(cx,y-1,cz),V(0,1,0)))
+ edges=[e for e in ear.Edges if e.BoundBox.YLength<1e-6 and e.BoundBox.XMax>57.4]
+ ear=ear.makeFillet(.62,edges)
+ base=base.fuse(ear)
+gauge=Part.makeCylinder(2.99,44,V(cx,-2,cz),V(0,1,0))
+assert gauge.common(base).Volume<1e-6
+base=base.cut(box(56.2,13.85,13.48-drop,5,12.3,13,.95,'x'))
+# Open relief through the end face for card flush with outer edge.
+lid=lid.cut(box(41.95,14.12,19,18.45,13.39,4.10,.36))
+lid=lid.cut(relief(11,12.04)).cut(box(45.65,26.18,11,8.4,6.27,12.26,.55))
+# Front stops straddle the USB/TF cutout, opposite the rear stops.
+for y in (5.1,30.9):
+ lid=lid.fuse(box(55.14,y,17.4,1.52,4,5.44,.21))
+for x in [9,12,15]:
+ lid=lid.cut(box(x,14,top-.35,1.2,12,1,.56))
+# Flex clearance and shallow retainer shoulder
+lid=lid.cut(box(39.6,14.1,19,8.2,13.15,4.18,.5))
+lid=lid.cut(box(lx-4.4,ly-4.4,19,8.8,8.8,4.18,.22))
+square=lid.cut(box(lx-4.28,ly-4.28,19,8.56,8.56,8,.2))
+lid=square
+# U saddle retained by its widened shoulders
+saddle=box(48.53,14.37,17.81,7.50,11.28,2.32,.26)
+for y in [14.37,24.68]:
+ saddle=saddle.fuse(box(48.53,y,16.55,7.5,.97,1.61,.23))
+saddle=saddle.fuse(box(55.64,16.8,18.90,1.05,6.4,1.23,.2))
+# Transverse stops only near the mouth. Keep original USB channel and bearing.
+saddle=saddle.fuse(box(53.75,11.8,17.81,2.28,16.4,2.32,.38)).removeSplitter()
+# Optional compliant interface at the card centre. No adhesive.
+pad=box(48.6,17.6,20.95,6.1,6,.57,.4)
+seatZ=21.52
+deck=deck.removeSplitter();base=base.removeSplitter();lid=lid.removeSplitter()
+parts=[(saddle,'Saddle','04  Card support',(.92,.36,.06)),(deck,'Carrier','03  Reinforced cradle',(.88,.45,.14)),(base,'Tray','01  Tray',(.14,.22,.26)),(lid,'Cover','02  Camera cover',(.78,.84,.8))]
+log=['Twin side eyes, Y axis, diameter 6 mm, depth 3.6 mm, edge radius 0.62 mm. 5.98 mm through gauge clear.']
+def print_stl(s,k,folder):
+ assert s.isValid() and len(s.Solids)==1,k
+ q=s.copy()
+ if k=='Saddle': q.rotate(V(0,20,20.13/2),V(1,0,0),180)
+ if k=='Cover': q.rotate(V(0,20,11.9),V(1,0,0),180)
+ if k=='Carrier': q.translate(V(0,0,-zdeck))
+ m=mesh(q,folder/(k+'.stl'))
+ log.append((k,round(s.Volume,3),m.CountFacets,m.isSolid(),m.countComponents()))
+ assert m.isSolid() and m.countComponents()==1
+for s,k,l,c in parts:
+ obj(s,k,l,c);print_stl(s,k,D)
+
+obj(pad,'Pad','Optional soft pad, installed envelope',(.26,.58,.55))
+s3=Part.read(str(P.parent/'Seeed'/'Sense.step'))
+s3.rotate(V(),V(1,0,0),90)
+s3.translate(V(bx,by-6.1114,bz))
+sol=list(s3.Solids)
+# Photo-based OV3660 proxy replaces stock tall square lens + flexible tail
+sol[101]=box(lx-4,ly-4,seatZ,8,8,1.8,.16)
+sol[102]=cyl(lx,ly,23.32,3.4,1.4).fuse(cyl(lx,ly,24.72,2.86,1.64))
+s3=Part.makeCompound(sol)
+bat=box(4.2,3,1.7,50,34,10,1.1,'x')
+# Original antenna size, long axis along X, move down to battery surface.
+ant=box(4.5,11.25,11.7,37.4,17.5,.5,.8)
+refs=[(bat,'Cell','04  103450',(.68,.72,.75)),(ant,'Antenna','05  FPC envelope',(.76,.46,.15))]
+for a in refs:obj(*a)
+ib=[37,71];ic=[101,102];it=[72]
+for ids,key,col in [(ib,'PCB',(.09,.24,.21)),(ic,'Optics',(.16,.16,.18)),(it,'MicroSD',(.22,.22,.24)),([i for i in range(len(s3.Solids)) if i not in ib+ic+it+[100]],'Hardware',(.59,.61,.63))]:
+ o=obj(Part.makeCompound([s3.Solids[i] for i in ids]),key,('OV3660 estimate' if key=='Optics' else 'Official STEP   /   '+key),col)
+ if A.GuiUp: o.Visibility=True
+doc.recompute()
+import itertools
+for (sh1,n1,_,_),(sh2,n2,_,_) in itertools.combinations(parts+refs,2):
+ vol=sh1.common(sh2).Volume
+ log.append((n1,n2,vol));assert abs(vol)<.00001,(n1,n2,vol)
+for shape,k,_,_ in parts+refs:
+ hits=[]
+ for i,u in enumerate(s3.Solids):
+  if i!=100 and shape.BoundBox.intersect(u.BoundBox):
+   v=shape.common(u).Volume
+   if abs(v)>.00001:hits.append((i,round(v,4)))
+ print(k,hits,flush=True)
+ log.append((k,'Official STEP intersections (id, mm3)',hits))
+ assert not hits,(k,hits)
+for x,y,z in [(0,0,.31),(0,0,-.1),(.38,0,0),(-.32,0,0),(0,.28,0),(0,-.28,0)]:
+ pcb=s3.Solids[37].copy();pcb.translate(V(x,y,z))
+ vol=pcb.common(deck).Volume+pcb.common(lid).Volume
+ log.append(('board stops',x,y,z,vol));assert vol>0.00001,(x,y,z,vol)
+
+# Estimated swept spaces for hand-wired parts, not measured part geometry.
+zones=[box(46.45,26.25,12.25,6.85,5.55,10.95),box(37.48,6.12,12.25,15.36,6.68,10),box(37.48,4.55,12.25,4.44,3.55,10)]
+for part,name,_,_ in parts:
+ for zone in zones:
+  v=part.common(zone).Volume
+  log.append((name,'resistor clearance intersection mm3',v))
+  assert abs(v)<1e-6,(name,v)
+for shape in [base,deck,lid,saddle]+zones+[u for i,u in enumerate(sol) if i!=100]:
+ assert abs(pad.common(shape).Volume)<1e-6
+for name,a,b in [('USB support',saddle,sol[18]),('Card bottom',saddle,sol[72]),('Card top',sol[72],pad),('Pad to proxy',pad,sol[101])]:
+ gap=a.distToShape(b)[0]
+ log.append((name,gap));assert gap<.08,(name,gap)
+area=box(lx-5.4,ly-6.6,23.4,10.8,13.2,.3)
+aperture=area.cut(lid)
+assert len(aperture.Solids)==1 and abs(aperture.BoundBox.XLength-8.56)<1e-5 and abs(aperture.BoundBox.YLength-8.56)<1e-5
+assert abs(aperture.Volume-box(lx-4.28,ly-4.28,23.4,8.56,8.56,.3,.2).Volume)<1e-5
+log.append('One 8.56 mm square aperture, R0.2, no side openings')
+assert lid.BoundBox.XMax < L+1e-5
+clear=box(55.6,14.3,18.8,4.1,13,4.25)
+assert clear.common(lid).Volume<1e-6
+test=sol[72].copy();test.translate(V(L-test.BoundBox.XMax,0,.25))
+assert test.common(lid).Volume<1e-6
+log.append('TF moved flush to x58.4 and +0.25 Z clear. Plain square opening, no springs. FPC not modeled.')
+# Each shoulder must hit the port rim, even with lateral play and lid removed.
+for dy in [-.3,0,.3]:
+ for y in [11.8,26.35]:
+  ear=saddle.common(box(53.7,y,17.8,2.5,1.85,2.4))
+  ear.translate(V(1.1,dy,0))
+  overlap=ear.common(base).Volume
+  assert overlap>0.05,(y,dy,overlap)
+  log.append(('port stop',y,dy,overlap))
+for part in [base,deck,lid,saddle]:
+ plug=box(56.23,14.1,13.71-drop,12,11.8,5.8,1.1,'x')
+ assert abs(plug.common(part).Volume)<1e-6
+log.append('USB plug gauge 11.8 x 5.8 R1.1 clear to x56.23')
+for dx,dy,dz in [(.18,0,0),(-.18,0,0),(0,.2,0),(0,-.2,0),(0,0,.20)]:
+ test=lid.copy();test.translate(V(dx,dy,dz))
+ v=test.common(base).Volume
+ log.append(('stop',dx,dy,dz,v))
+ assert v>1e-5,(dx,dy,dz,v)
+for x in [33.9,54.38]:
+ for y in [12.64,27.22]:
+  probe=box(x,y,15.3-drop,.16,.14,1)
+  assert all(probe.common(o).Volume>.0001 for o in [deck,s3.Solids[37]]),(x,y)
+log.append('End retention tested at four points')
+(P/'validation.txt').write_text('\n'.join(map(str,log)))
+if A.GuiUp:
+ import FreeCADGui as G
+ if G.activeDocument(): G.activeDocument().activeView().viewAxonometric();G.activeDocument().activeView().fitAll()
+doc.saveAs(str(P/'AirS3_R19.FCStd'))
+Part.makeCompound([base,deck,lid,saddle]).exportStep(str(P/'Case.step'))

@@ -1,0 +1,8 @@
+# Copy to /camera.ini on the TF card. UTF-8, one key=value per line.
+interval_seconds=60
+# hd or standard
+photo_mode=hd
+wifi_ssid=
+wifi_password=
+upload_url=
+bearer_token=

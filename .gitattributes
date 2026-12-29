@@ -1,0 +1,3 @@
+*.step -diff
+*.stl binary
+*.FCStd binary
