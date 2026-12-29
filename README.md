@@ -6,6 +6,8 @@
 
 ## 从零开始
 
+已有设备可从 [v0.1.0 下载页](https://github.com/fftn/xiao-timelapse/releases/tag/v0.1.0) 获取预编译的高清固件和打印件。刷写步骤见 [刷机说明](docs/flash-guide.md)。
+
 1. 使用 XIAO ESP32-S3 Sense、OV3660 和 FAT32 格式的 TF 卡。装机前核对下文的 USB 检测分压接线。
 2. 安装 [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html)，克隆仓库，在仓库根目录执行下列命令。
 3. USB 连接设备。用 `pio device list` 确认串口，替换命令中的 `<PORT>`（macOS 如 `/dev/cu.usbmodem1101`，Windows 如 `COM3`）。串口未出现时，按住 BOOT 再短按 RESET，松开 BOOT 后重新识别。
@@ -24,7 +26,7 @@ pio device monitor --port <PORT> --baud 115200
 | `battery24` | 当前交付固件。固定 60 秒，USB 待机，支持 USB 试拍和 TF 续航日志。 |
 | `xiao_sense` | 支持配置拍摄间隔及 USB 供电时自动上传。上传后按回执删除本地文件。 |
 
-机壳设计、STL 和装配说明见 [AirS3 R19](mechanical/AirS3-R19/README.md)。固件和外壳可独立修改。
+机壳设计、STL 和装配说明见 [AirS3](mechanical/enclosure/README.md)。固件和外壳可独立修改。
 
 ## 查看最近的拍摄记录
 

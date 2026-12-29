@@ -6,13 +6,15 @@ config/camera.ini
 /tools/reader/
 /tools/cleanup/
 /mechanical/*
-!/mechanical/AirS3-R19/
-/mechanical/AirS3-R19/Work/
-/mechanical/AirS3-R19/X2D/
+!/mechanical/enclosure/
+/mechanical/enclosure/Work/
+/mechanical/enclosure/X2D/
 *.FCBak
 *.FCStd1
 .DS_Store
 __pycache__/
 .venv/
 
-/mechanical/AirS3-R19/mesh.txt
+/mechanical/enclosure/mesh.txt
+
+/dist/

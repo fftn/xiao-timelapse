@@ -12,7 +12,7 @@ hole=7.6
 engagement=.45
 arm=1.0
 stations=[12.,L-12.]
-doc=A.newDocument('AirS3_R19')
+doc=A.newDocument('AirS3')
 def box(x,y,z,w,d,h,r=0,axis='z'):
  s=Part.makeBox(w,d,h,V(x,y,z))
  if r:
@@ -246,5 +246,5 @@ log.append('End retention tested at four points')
 if A.GuiUp:
  import FreeCADGui as G
  if G.activeDocument(): G.activeDocument().activeView().viewAxonometric();G.activeDocument().activeView().fitAll()
-doc.saveAs(str(P/'AirS3_R19.FCStd'))
+doc.saveAs(str(P/'AirS3.FCStd'))
 Part.makeCompound([base,deck,lid,saddle]).exportStep(str(P/'Case.step'))
